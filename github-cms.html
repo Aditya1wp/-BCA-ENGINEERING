@@ -116,7 +116,7 @@
             const [uploading, setUploading] = useState(false);
             const [viewMode, setViewMode] = useState('single'); // 'single', 'bulk'
             const [bulkFiles, setBulkFiles] = useState([]); // [{file, metadata, status, error, selected}]
-            const [batchEdit, setBatchEdit] = useState({ courseName: '', semester: '', year: '', subjectCode: '' });
+            const [batchEdit, setBatchEdit] = useState({ courseName: '', semester: '', year: '', subjectCode: '', docType: '' });
             const [uploadForm, setUploadForm] = useState({
                 category: '',
                 courseName: '',
@@ -124,6 +124,7 @@
                 subjectName: '',
                 year: new Date().getFullYear(),
                 semester: '1st',
+                docType: 'pyq',
                 file: null
             });
             const [renameFolder, setRenameFolder] = useState({ oldName: '', newName: '', showModal: false });
@@ -305,6 +306,7 @@
                         subjectName: uploadForm.subjectName,
                         year: parseInt(uploadForm.year),
                         semester: uploadForm.semester,
+                        docType: uploadForm.docType || 'pyq',
                         createdAt: new Date().toISOString(),
                         fileName: uploadForm.file.name,
                         fileSize: uploadForm.file.size,
@@ -330,7 +332,7 @@
 
                     if (!dbUpdateRes.ok) throw new Error('Failed to update database.json');
 
-                    setUploadForm({ category: '', courseName: '', subjectCode: '', subjectName: '', year: new Date().getFullYear(), semester: '1st', file: null });
+                    setUploadForm({ category: '', courseName: '', subjectCode: '', subjectName: '', year: new Date().getFullYear(), semester: '1st', docType: 'pyq', file: null });
                     setView('dashboard');
                     fetchDatabase();
                 } catch (err) {
@@ -354,6 +356,7 @@
                             category: 'Self-Financed UG',
                             courseName: 'BCA',
                             semester: '1st',
+                            docType: 'pyq',
                             subjectCode: code || nameWithoutExt.substring(0, 8),
                             subjectName: nameWithoutExt,
                             year: nameWithoutExt.match(/\d{4}/)?.[0] ? parseInt(nameWithoutExt.match(/\d{4}/)[0]) : new Date().getFullYear()
@@ -385,7 +388,7 @@
             };
 
             const applyBatchEdit = () => {
-                if (!batchEdit.courseName && !batchEdit.semester && !batchEdit.year && !batchEdit.subjectCode) return;
+                if (!batchEdit.courseName && !batchEdit.semester && !batchEdit.year && !batchEdit.subjectCode && !batchEdit.docType) return;
                 
                 const noneSelected = bulkFiles.every(f => !f.selected);
                 
@@ -399,6 +402,7 @@
                             courseName: newCourse,
                             category: findCategory(newCourse),
                             semester: batchEdit.semester || f.metadata.semester,
+                            docType: batchEdit.docType || f.metadata.docType || 'pyq',
                             year: batchEdit.year ? parseInt(batchEdit.year) : f.metadata.year,
                             subjectCode: batchEdit.subjectCode || f.metadata.subjectCode
                         }
@@ -472,6 +476,7 @@
                             subjectName: meta.subjectName || 'Unknown',
                             year: meta.year,
                             semester: meta.semester,
+                            docType: meta.docType || 'pyq',
                             createdAt: new Date().toISOString(),
                             fileName: item.file.name,
                             fileSize: item.file.size,
@@ -619,7 +624,10 @@
 
                     const oldPath = getPathFromUrl(originalDoc.downloadUrl);
                     const newPath = reconstructPath(updatedDoc);
-                    const isMoving = editDoc.syncFile && oldPath !== newPath;
+                    const locationChanged = originalDoc.courseName !== updatedDoc.courseName ||
+                        originalDoc.semester !== updatedDoc.semester ||
+                        (originalDoc.subjectCode || '').toUpperCase() !== (updatedDoc.subjectCode || '').toUpperCase();
+                    const isMoving = editDoc.syncFile && locationChanged && oldPath && oldPath !== newPath;
 
                     let operations = [];
                     let newDownloadUrl = originalDoc.downloadUrl;
@@ -640,6 +648,7 @@
                     // 3. Update database
                     const finalDoc = { 
                         ...updatedDoc, 
+                        docType: (updatedDoc.docType || 'pyq').toLowerCase(),
                         downloadUrl: newDownloadUrl,
                         subjectCode: updatedDoc.subjectCode.replace(/[^a-zA-Z0-9-]/g, '_').toUpperCase()
                     };
@@ -1126,15 +1135,28 @@
                                             onChange={e => setEditDoc({...editDoc, doc: {...editDoc.doc, subjectName: e.target.value}})}
                                         />
                                     </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Semester</label>
-                                        <select 
-                                            className="w-full px-4 py-3 bg-slate-900/50 border border-slate-800 rounded-xl text-white outline-none focus:ring-2 focus:ring-cyan-500"
-                                            value={editDoc.doc.semester}
-                                            onChange={e => setEditDoc({...editDoc, doc: {...editDoc.doc, semester: e.target.value}})}
-                                        >
-                                            {SEMESTERS.map(s => <option key={s} value={s}>{s}</option>)}
-                                        </select>
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Semester</label>
+                                            <select 
+                                                className="w-full px-4 py-3 bg-slate-900/50 border border-slate-800 rounded-xl text-white outline-none focus:ring-2 focus:ring-cyan-500"
+                                                value={editDoc.doc.semester}
+                                                onChange={e => setEditDoc({...editDoc, doc: {...editDoc.doc, semester: e.target.value}})}
+                                            >
+                                                {SEMESTERS.map(s => <option key={s} value={s}>{s}</option>)}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Resource Type</label>
+                                            <select 
+                                                className="w-full px-4 py-3 bg-slate-900/50 border border-slate-800 rounded-xl text-white outline-none focus:ring-2 focus:ring-cyan-500"
+                                                value={(editDoc.doc.docType || 'pyq').toLowerCase()}
+                                                onChange={e => setEditDoc({...editDoc, doc: {...editDoc.doc, docType: e.target.value}})}
+                                            >
+                                                <option value="pyq">PYQ (Question Paper)</option>
+                                                <option value="notes">Notes / Study Material</option>
+                                            </select>
+                                        </div>
                                     </div>
                                     
                                     <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
@@ -1151,7 +1173,7 @@
                                     <div className="flex gap-3 mt-8">
                                         <button 
                                             type="button"
-                                            onClick={() => setEditDoc({doc: null, show: false})}
+                                            onClick={() => setEditDoc({doc: null, show: false, syncFile: true})}
                                             className="flex-1 py-3 rounded-xl font-bold text-slate-400 hover:bg-slate-800 transition-colors"
                                         >
                                             Cancel
@@ -1205,6 +1227,10 @@
                                         <div className="space-y-4">
                                             <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest">Resource Metadata</h4>
                                             <div className="space-y-2 text-sm">
+                                                <div className="flex justify-between py-2 border-b border-slate-800/50">
+                                                    <span className="text-slate-500">Type:</span>
+                                                    <span className="font-semibold text-cyan-400 uppercase">{(previewDoc.docType || 'pyq').toLowerCase() === 'notes' ? 'Notes' : 'PYQ'}</span>
+                                                </div>
                                                 <div className="flex justify-between py-2 border-b border-slate-800/50">
                                                     <span className="text-slate-500">Course:</span>
                                                     <span className="font-semibold text-white">{previewDoc.courseName}</span>
@@ -1359,9 +1385,14 @@
                                         {filteredDocs.map(doc => (
                                             <div key={doc.id} className={`glass-panel p-6 rounded-2xl transition-colors group flex flex-col ${view === 'moderation' ? 'border-indigo-500/30' : 'hover:border-cyan-500/50'}`}>
                                                 <div className="flex justify-between items-start mb-4">
-                                                    <span className="bg-slate-800 text-cyan-400 border border-slate-700 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">
-                                                        {doc.semester} Sem
-                                                    </span>
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="bg-slate-800 text-cyan-400 border border-slate-700 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">
+                                                            {doc.semester} Sem
+                                                        </span>
+                                                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${(doc.docType || 'pyq').toLowerCase() === 'notes' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30'}`}>
+                                                            {(doc.docType || 'pyq').toLowerCase() === 'notes' ? 'Notes' : 'PYQ'}
+                                                        </span>
+                                                    </div>
                                                     <span className="text-xs font-mono text-slate-500">
                                                         {doc.year}
                                                     </span>
@@ -1528,6 +1559,13 @@
                                                     <label className="block text-xs font-bold text-slate-300 uppercase tracking-widest mb-2">Exam Year</label>
                                                     <input type="number" required className="w-full px-4 py-3 bg-slate-900/50 border border-slate-800 rounded-xl focus:ring-2 focus:ring-cyan-500 outline-none text-white font-medium" value={uploadForm.year} onChange={e => setUploadForm({...uploadForm, year: e.target.value})} />
                                                 </div>
+                                                <div className="md:col-span-2">
+                                                    <label className="block text-xs font-bold text-slate-300 uppercase tracking-widest mb-2">Resource Type</label>
+                                                    <select className="w-full px-4 py-3 bg-slate-900/50 border border-slate-800 rounded-xl focus:ring-2 focus:ring-cyan-500 outline-none text-white font-medium cursor-pointer" value={uploadForm.docType} onChange={e => setUploadForm({...uploadForm, docType: e.target.value})}>
+                                                        <option value="pyq">Previous Year Question (PYQ)</option>
+                                                        <option value="notes">Notes / Study Material</option>
+                                                    </select>
+                                                </div>
                                             </div>
 
                                             <div>
@@ -1591,6 +1629,11 @@
                                                             <option value="">Set Sem</option>
                                                             {SEMESTERS.map(s => <option key={s} value={s}>{s}</option>)}
                                                         </select>
+                                                        <select className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-[10px] text-white outline-none" value={batchEdit.docType} onChange={e => setBatchEdit({...batchEdit, docType: e.target.value})}>
+                                                            <option value="">Set Type</option>
+                                                            <option value="pyq">PYQ</option>
+                                                            <option value="notes">Notes</option>
+                                                        </select>
                                                         <input type="number" placeholder="Year" className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-[10px] text-white w-16 outline-none" value={batchEdit.year} onChange={e => setBatchEdit({...batchEdit, year: e.target.value})} />
                                                         <input type="text" placeholder="Subject Code" className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-[10px] text-white w-24 outline-none uppercase" value={batchEdit.subjectCode} onChange={e => setBatchEdit({...batchEdit, subjectCode: e.target.value.toUpperCase()})} />
                                                         <button onClick={applyBatchEdit} className="bg-cyan-500 text-[#0B1120] px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-cyan-400 transition-all">Apply to All</button>
@@ -1606,6 +1649,7 @@
                                                                     <th className="p-4">File Name</th>
                                                                     <th className="p-4 w-32">Course</th>
                                                                     <th className="p-4 w-24">Sem</th>
+                                                                    <th className="p-4 w-24">Type</th>
                                                                     <th className="p-4 w-32">Subj Code</th>
                                                                     <th className="p-4 w-20">Year</th>
                                                                     <th className="p-4">Status</th>
@@ -1629,6 +1673,12 @@
                                                                         <td className="p-4">
                                                                             <select className="bg-transparent border-none text-xs text-slate-400 p-0 outline-none cursor-pointer focus:text-white" value={item.metadata.semester} onChange={e => updateRowMetadata(idx, 'semester', e.target.value)}>
                                                                                 {SEMESTERS.map(s => <option key={s} value={s}>{s}</option>)}
+                                                                            </select>
+                                                                        </td>
+                                                                        <td className="p-4">
+                                                                            <select className="bg-transparent border-none text-xs text-slate-400 p-0 outline-none cursor-pointer focus:text-white" value={item.metadata.docType || 'pyq'} onChange={e => updateRowMetadata(idx, 'docType', e.target.value)}>
+                                                                                <option value="pyq">PYQ</option>
+                                                                                <option value="notes">Notes</option>
                                                                             </select>
                                                                         </td>
                                                                         <td className="p-4">
